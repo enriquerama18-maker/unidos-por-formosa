@@ -11,7 +11,7 @@ function texto(d){return (d.urg?"URGENTE. ":"")+d.loc+". "+V[d.v][0]+": "+d.tipo
 var ICONO={necesito:"🆘",puedo:"🤝",punto:"📦",mascota:"🐾"},cat="",grande,capaG;
 function marcador(d){
  var m=L.marker(d.p,{title:d.tipo,icon:L.divIcon({className:"pin",html:'<span style="background:'+V[d.v][3]+'">'+ICONO[d.v]+'</span>',iconSize:[34,34],iconAnchor:[17,17]})});
- var c=document.createElement("div");c.style.whiteSpace="pre-line";c.textContent=texto(d);return m.bindPopup(c)}
+ var c=document.createElement("div");c.style.whiteSpace="pre-line";c.textContent="Publicado "+hace(d.t)+"\n"+texto(d);return m.bindPopup(c)}
 function pintarMapa(){
  if(!capaG)return;capaG.clearLayers();var n=0;
  datos.forEach(function(d){if(d.p&&(!cat||d.v==cat)&&(!zona||d.loc==zona)){marcador(d).addTo(capaG);n++}});
@@ -24,7 +24,7 @@ document.querySelectorAll("#cats button").forEach(function(b){b.onclick=function
 function pintar(){
  pintarMapa();
  if(capa)capa.clearLayers();var l=$("lista"),f=$("filtro").value;l.textContent="";$("puntos").textContent="";
- datos.sort(function(a,b){return (b.urg?1:0)-(a.urg?1:0)||b.t-a.t});
+ datos.sort(function(a,b){return b.t-a.t});
  datos.forEach(function(d){
   if(capa&&d.p&&(!zona||d.loc==zona))marcador(d).addTo(capa);
   if(zona&&d.loc!=zona)return;
@@ -35,7 +35,8 @@ function pintar(){
   var n=d.tel.replace(/\D/g,"").replace(/^0/,"");if(n.indexOf("54")!=0)n="549"+n;
   var k=document.createElement("a");k.className="btn p";k.target="_blank";k.rel="noopener";k.href="https://wa.me/"+n;k.textContent="Contactar por WhatsApp";
   var ll=document.createElement("a");ll.className="btn";ll.href="tel:"+d.tel.replace(/[^\d+]/g,"");ll.textContent="Llamar";
-  w.textContent="Compartir por WhatsApp";c.append(k,ll,w,sh);c.id=d.id;if(d.alias&&d.ok===true)c.prepend(cajaAlias(d.alias));if(d.v=="punto"){var n=document.createElement("small");n.textContent="Cargado por un vecino, sin verificar";c.prepend(n,document.createElement("br"));$("puntos").append(c)}else l.append(c)});
+  w.textContent="Compartir por WhatsApp";c.append(k,ll,w,sh);c.id=d.id;if(d.alias&&d.ok===true)c.prepend(cajaAlias(d.alias));if(!db||(uid&&d.uid===uid)){var q=document.createElement("button");q.textContent="Ya está resuelto: quitar";q.onclick=function(){if(!q.dataset.si){q.dataset.si=1;q.textContent="Tocá otra vez para borrarlo";return}quitar(d)};c.append(q)}
+  if(d.v=="punto"){var n=document.createElement("small");n.textContent="Cargado por un vecino, sin verificar";c.prepend(n,document.createElement("br"));$("puntos").append(c)}else l.append(c)});
  if(!l.firstChild)l.textContent="Todavía no hay registros."}
 function local(){try{localStorage.setItem("ayuda",JSON.stringify(datos))}catch(e){}}
 function enlace(d){return location.href.split("#")[0]+"#"+d.id}
@@ -54,6 +55,15 @@ function compartir(d){
  else{var a=document.createElement("a");a.href=URL.createObjectURL(f);a.download="ayuda.png";a.click();alerta("Imagen descargada y texto copiado. Subila a tu red.")}}
 var visto=false;
 function irAlEnlace(){var e=location.hash&&document.getElementById(location.hash.slice(1));if(visto||!e)return;visto=true;if($("alerta").open)$("alerta").close();if($("urg").open)$("urg").close();ir($("puntos").contains(e)?"donar":"ver");e.scrollIntoView()}
+var uid=null;
+function hace(t){var m=Math.max(0,Math.floor((Date.now()-t)/60000)),f=new Date(t).toLocaleDateString("es-AR",{day:"2-digit",month:"2-digit"});
+ var h=m<1?"recién":m<60?"hace "+m+" min":m<1440?"hace "+Math.floor(m/60)+" h":"hace "+Math.floor(m/1440)+" días";return h+" ("+f+")"}
+function quitar(d){
+ if(db)db.doc("reportes/"+d.id).delete().catch(function(){alerta("No se pudo quitar.")});
+ else{datos=datos.filter(function(x){return x!==d});local();pintar()}}
+function limpiar(){
+ ["loc","nom","ape","tel","det","dir","alias"].forEach(function(k){$(k).value=""});$("tipo").selectedIndex=0;$("urgente").checked=false;$("ok").checked=false;
+ if(marca){mapa.removeLayer(marca);marca=null}punto=null;$("ubi").textContent="Todavía no marcaste un punto."}
 var avisado=false;
 function urgentes(){
  var u=datos.filter(function(d){return d.urg&&d.v=="necesito"&&(!zona||d.loc==zona)}).slice(0,3);
@@ -76,7 +86,9 @@ $("guardar").onclick=function(){
  if(!$("ok").checked){$("msg").textContent="Marcá la casilla para aceptar que se publique.";return}
  if(!d.loc){$("msg").textContent="Elegí la localidad.";return}
  if(!d.nom||!d.tel||(!d.p&&!d.dir)){$("msg").textContent="Completá nombre, teléfono y ubicación (punto o referencia).";return}
- var ok=function(){$("det").value="";$("urgente").checked=false;$("msg").textContent="Publicado."};
+ var ok=function(){limpiar();$("msg").textContent="Publicado."};
+ if(db&&!uid){$("msg").textContent="Todavía conectando. Probá de nuevo en unos segundos.";return}
+ if(db)d.uid=uid;
  if(db)db.doc("reportes/"+d.id).set(d).then(ok).catch(function(){$("msg").textContent="No se pudo publicar. Puede que no tengas permiso para cargar."});
  else{datos.unshift(d);local();pintar();ok();$("msg").textContent="Guardado solo en este teléfono."}};
 if(window.L){
@@ -92,6 +104,8 @@ ir("necesito");elegir("");if(ALIAS){$("oficial").hidden=false;$("oficial").appen
 function sinDb(){$("estado").textContent="Sin conexión a la lista compartida: se guarda solo en este teléfono.";pintar()}
 if(CONFIG.projectId&&window.firebase){
  firebase.initializeApp(CONFIG);db=firebase.firestore();
+ firebase.auth().onAuthStateChanged(function(u){if(u){uid=u.uid;pintar()}});
+ firebase.auth().signInAnonymously().catch(function(){alerta("No se pudo conectar para publicar.")});
  db.collection("reportes").orderBy("t","desc").limit(300).onSnapshot(function(s){
   datos=s.docs.map(function(n){return n.data()}).filter(function(d){return V[d.v]&&(!d.p||(isFinite(d.p[0])&&isFinite(d.p[1])))});
   $("estado").textContent="Lista compartida activa.";pintar();irAlEnlace();urgentes()},function(){$("estado").textContent="No se pudo leer la lista compartida."})
