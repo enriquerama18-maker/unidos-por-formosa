@@ -1,0 +1,19 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /reportes/{id} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasOnly(['v','p','t','urg','id','nom','ape','tel','tipo','det','dir','alias','loc'])
+        && request.resource.data.loc in ['Formosa','Clorinda','Herradura']
+        && request.resource.data.v in ['necesito','puedo','mascota','punto']
+        && request.resource.data.t is number
+        && request.resource.data.nom.size() < 60
+        && request.resource.data.ape.size() < 60
+        && request.resource.data.tel.size() < 30
+        && request.resource.data.det.size() < 500
+        && request.resource.data.dir.size() < 200
+        && request.resource.data.get('alias','').size() < 40;
+      allow update, delete: if false;
+    }
+  }
+}
